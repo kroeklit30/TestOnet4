@@ -843,9 +843,15 @@
                 </div>
 
                 <!-- Filtered Questions List -->
-                <div class="flex items-center justify-between text-xs text-slate-500">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                     <span id="qb-filtered-count-text">แสดง 0 รายการ</span>
-                    <span>คลิกที่การ์ดตัวชี้วัดด้านบนเพื่อกรองดูเฉพาะหมวดนั้นได้</span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span>คลิกที่การ์ดตัวชี้วัดด้านบนเพื่อกรองดูเฉพาะหมวดนั้นได้</span>
+                        <button type="button" id="btn-bulk-delete-indicator" onclick="openBulkDeleteIndicatorModal()" class="hidden px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-2xs transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-trash-can"></i>
+                            <span id="btn-bulk-delete-indicator-label">ลบข้อสอบทั้งหมดในตัวชี้วัดนี้</span>
+                        </button>
+                    </div>
                 </div>
                 <div id="qb-items-list" class="space-y-3 max-h-[540px] overflow-y-auto pr-1">
                     <!-- Rendered dynamically -->
@@ -1095,6 +1101,18 @@
             <div class="flex justify-end gap-2.5 pt-2">
                 <button onclick="closeDeleteQuestionModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold text-sm">ยกเลิก</button>
                 <button onclick="confirmDeleteQuestion()" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm">ลบข้อสอบนี้</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bulk Delete Questions by Indicator Modal -->
+    <div id="modal-bulk-delete-indicator" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <h3 class="font-bold text-lg text-red-700"><i class="fa-solid fa-triangle-exclamation mr-2"></i>ยืนยันการลบข้อสอบทั้งหมดในตัวชี้วัด?</h3>
+            <p id="bulk-delete-ind-modal-text" class="text-sm text-slate-600 leading-relaxed">ต้องการลบข้อสอบทั้งหมดในตัวชี้วัดที่เลือกใช่หรือไม่?</p>
+            <div class="flex justify-end gap-2.5 pt-2">
+                <button onclick="closeBulkDeleteIndicatorModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold text-sm">ยกเลิก</button>
+                <button onclick="confirmBulkDeleteIndicator()" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm">ยืนยันลบทั้งหมดในตัวชี้วัดนี้</button>
             </div>
         </div>
     </div>
@@ -3234,6 +3252,22 @@
                 return matchInd && matchSearch;
             });
 
+            // Show Bulk Delete button when a specific indicator is selected and has questions
+            const bulkDelBtn = document.getElementById('btn-bulk-delete-indicator');
+            const bulkDelLabel = document.getElementById('btn-bulk-delete-indicator-label');
+            const indicatorTotalCount = selectedInd === 'ALL'
+                ? 0
+                : state.itemBank[grade].filter(q => q.indicator === selectedInd).length;
+
+            if (bulkDelBtn && bulkDelLabel) {
+                if (selectedInd !== 'ALL' && indicatorTotalCount > 0) {
+                    bulkDelBtn.classList.remove('hidden');
+                    bulkDelLabel.textContent = `ลบข้อสอบทั้งหมดใน ${selectedInd} (${indicatorTotalCount} ข้อ)`;
+                } else {
+                    bulkDelBtn.classList.add('hidden');
+                }
+            }
+
             document.getElementById('qb-filtered-count-text').textContent = `แสดง ${filtered.length} รายการ (จากทั้งหมด ${state.itemBank[grade].length} ข้อในชั้น ${grade === 'P6' ? 'ป.6' : 'ม.3'})`;
 
             const letters = ['ก', 'ข', 'ค', 'ง'];
@@ -3283,6 +3317,50 @@
                 showToast(`ลบข้อสอบ ${id} ออกจากคลังเรียบร้อยแล้ว`, 'success');
             }
             closeDeleteQuestionModal();
+        }
+
+        function openBulkDeleteIndicatorModal() {
+            const grade = document.getElementById('qb-filter-grade').value;
+            const selectedInd = document.getElementById('qb-filter-indicator').value;
+            if (!selectedInd || selectedInd === 'ALL') return;
+
+            const targetItems = state.itemBank[grade].filter(q => q.indicator === selectedInd);
+            if (targetItems.length === 0) {
+                showToast(`ไม่มีข้อสอบเหลืออยู่ในตัวชี้วัด ${selectedInd}`, 'info');
+                return;
+            }
+
+            const gradeLabel = grade === 'P6' ? 'ป.6' : 'ม.3';
+            document.getElementById('bulk-delete-ind-modal-text').textContent =
+                `คุณต้องการลบข้อสอบทั้งหมดจำนวน ${targetItems.length} ข้อ ในตัวชี้วัด "${selectedInd}" (ระดับชั้น ${gradeLabel}) ออกจากคลังข้อสอบถาวรใช่หรือไม่?`;
+            document.getElementById('modal-bulk-delete-indicator').classList.remove('hidden');
+        }
+
+        function closeBulkDeleteIndicatorModal() {
+            document.getElementById('modal-bulk-delete-indicator').classList.add('hidden');
+        }
+
+        function confirmBulkDeleteIndicator() {
+            const grade = document.getElementById('qb-filter-grade').value;
+            const selectedInd = document.getElementById('qb-filter-indicator').value;
+            if (!selectedInd || selectedInd === 'ALL') {
+                closeBulkDeleteIndicatorModal();
+                return;
+            }
+
+            const targetItems = state.itemBank[grade].filter(q => q.indicator === selectedInd);
+            const count = targetItems.length;
+
+            if (count > 0) {
+                state.itemBank[grade] = state.itemBank[grade].filter(q => q.indicator !== selectedInd);
+                if (window.cloudSync) {
+                    targetItems.forEach(q => window.cloudSync.deleteQuestionRecord(grade, q.id));
+                }
+                renderQuestionBankInventory();
+                showToast(`ลบข้อสอบทั้งหมด ${count} ข้อ ในตัวชี้วัด ${selectedInd} เรียบร้อยแล้ว`, 'success');
+            }
+
+            closeBulkDeleteIndicatorModal();
         }
 
         // ---------------------------------------------------------
