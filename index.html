@@ -1010,6 +1010,27 @@
                             <!-- Rendered dynamically -->
                         </div>
                     </div>
+
+                    <!-- End-of-Academic-Year Archive & Reset Management -->
+                    <div class="pt-5 border-t border-slate-200 space-y-3">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                                <h2 class="font-bold text-sm sm:text-base text-slate-900"><i class="fa-solid fa-box-archive text-indigo-600 mr-1.5"></i>การจัดการข้อมูลเมื่อสิ้นปีการศึกษา (ขึ้นปีการศึกษาใหม่)</h2>
+                                <p class="text-xs text-slate-500 mt-0.5">การลบรายชื่อนักเรียนในเมนูจัดการรายชื่อ <strong>จะไม่ลบประวัติคะแนนสอบเดิม</strong> เพื่อให้เรียกดูรายงานย้อนหลังได้เสมอ หรือสามารถส่งออกข้อมูลเก็บไว้และล้างข้อมูลเพื่อเริ่มปีการศึกษาใหม่ได้ที่นี่ (คลังข้อสอบทั้งหมดจะยังคงอยู่ครบ)</p>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                            <button type="button" onclick="exportAcademicYearBackup()" class="py-2.5 px-4 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-file-arrow-down"></i>
+                                <span>ส่งออกข้อมูลสำรองประจำปี (.JSON / .CSV)</span>
+                            </button>
+                            <button type="button" onclick="openAcademicYearResetModal()" class="py-2.5 px-4 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-rotate"></i>
+                                <span>ล้างรายชื่อนักเรียน/ผลสอบเพื่อเริ่มปีใหม่</span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Right (4 cols): Password Management (Admin Only) -->
@@ -1113,6 +1134,36 @@
             <div class="flex justify-end gap-2.5 pt-2">
                 <button onclick="closeBulkDeleteIndicatorModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold text-sm">ยกเลิก</button>
                 <button onclick="confirmBulkDeleteIndicator()" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm">ยืนยันลบทั้งหมดในตัวชี้วัดนี้</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- End-of-Academic-Year Reset Modal -->
+    <div id="modal-academic-year-reset" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <h3 class="font-bold text-lg text-slate-900"><i class="fa-solid fa-rotate text-indigo-600 mr-2"></i>ตั้งค่าเริ่มต้นปีการศึกษาใหม่</h3>
+            <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                เลือกรายการที่ต้องการล้างข้อมูลเพื่อเตรียมพร้อมสำหรับนักเรียนรุ่นถัดไป (ข้อสอบทั้งหมดในคลังข้อสอบ O-NET และรหัสผ่านระบบจะถูกเก็บรักษาไว้ไม่ถูกลบ)
+            </p>
+            <div class="space-y-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs sm:text-sm">
+                <label class="flex items-start gap-2.5 cursor-pointer">
+                    <input type="checkbox" id="reset-opt-roster" checked class="mt-1 rounded border-slate-300 text-academic-600">
+                    <div>
+                        <div class="font-bold text-slate-800">ล้างรายชื่อนักเรียนเดิมทั้งหมด (ป.6 และ ม.3)</div>
+                        <div class="text-xs text-slate-500">เพื่อเตรียมนำเข้ารายชื่อนักเรียนรุ่นใหม่ประจำปีการศึกษาถัดไป</div>
+                    </div>
+                </label>
+                <label class="flex items-start gap-2.5 cursor-pointer pt-1 border-t border-slate-200">
+                    <input type="checkbox" id="reset-opt-results" class="mt-1 rounded border-slate-300 text-red-600">
+                    <div>
+                        <div class="font-bold text-red-800">ล้างประวัติคะแนนสอบและรอบสอบ (Events) เก่าทั้งหมด</div>
+                        <div class="text-xs text-slate-500">แนะนำให้กดปุ่ม "ส่งออกข้อมูลสำรองประจำปี" เก็บไว้ก่อนเลือกช่องนี้</div>
+                    </div>
+                </label>
+            </div>
+            <div class="flex justify-end gap-2.5 pt-2">
+                <button onclick="closeAcademicYearResetModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold text-sm">ยกเลิก</button>
+                <button onclick="confirmAcademicYearReset()" class="px-5 py-2 rounded-xl bg-academic-700 hover:bg-academic-800 text-white font-bold text-sm">ยืนยันดำเนินการ</button>
             </div>
         </div>
     </div>
@@ -1223,6 +1274,16 @@
                     await setDoc(ref, resObj);
                 } catch (e) {
                     console.error('saveResult error:', e);
+                }
+            },
+            async deleteResult(resObj) {
+                if (!this.ready || !this.user || !this.db) return;
+                try {
+                    const docKey = `${resObj.eventId}_${resObj.grade}_${resObj.seatNumber}`;
+                    const ref = doc(this.db, 'artifacts', appId, 'public', 'data', 'onet_results', docKey);
+                    await deleteDoc(ref);
+                } catch (e) {
+                    console.error('deleteResult error:', e);
                 }
             }
         };
@@ -3471,7 +3532,99 @@
             if (window.cloudSync) window.cloudSync.saveConfigDoc('roster', { P6: state.roster.P6, M3: state.roster.M3 });
             renderStudentRosterManager();
             refreshLoginPortal();
-            showToast(`ลบรายชื่อเลขที่ ${seatNumber} ออกจากชั้นเรียนแล้ว`);
+            showToast(`ลบรายชื่อเลขที่ ${seatNumber} ออกจากทะเบียนชั้นเรียนแล้ว (ประวัติคะแนนสอบเดิมยังคงอยู่)`);
+        }
+
+        function exportAcademicYearBackup() {
+            if (state.role !== 'admin') return;
+            // 1. Download CSV summary of all student scores for Excel
+            const csvRows = [
+                ['ปี/วันที่บันทึก', 'รหัสรอบสอบ', 'ระดับชั้น', 'เลขที่', 'ชื่อ-นามสกุล', 'ชุดข้อสอบ', 'คะแนนรวม', 'คะแนนเต็ม', 'ร้อยละ']
+            ];
+            state.results.forEach(r => {
+                const pct = ((r.score / r.total) * 100).toFixed(1);
+                csvRows.push([
+                    r.submittedAt || todayISO,
+                    r.eventId,
+                    r.grade === 'P6' ? 'ป.6' : 'ม.3',
+                    r.seatNumber,
+                    `"${(r.studentName || '').replace(/"/g, '""')}"`,
+                    `ชุดที่ ${r.variant}`,
+                    r.score,
+                    r.total,
+                    `${pct}%`
+                ]);
+            });
+            const csvContent = '\uFEFF' + csvRows.map(row => row.join(',')).join('\n');
+            const csvBlob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const csvLink = document.createElement('a');
+            csvLink.href = URL.createObjectURL(csvBlob);
+            csvLink.download = `ONET_Scores_Backup_${todayISO}.csv`;
+            csvLink.click();
+
+            // 2. Download full JSON archive (roster + events + results)
+            const archivePayload = {
+                exportedAt: new Date().toISOString(),
+                school: 'โรงเรียนวัดพระธาตุ สพป.สุพรรณบุรี เขต 1',
+                roster: state.roster,
+                events: state.events,
+                results: state.results
+            };
+            const jsonBlob = new Blob([JSON.stringify(archivePayload, null, 2)], { type: 'application/json' });
+            const jsonLink = document.createElement('a');
+            jsonLink.href = URL.createObjectURL(jsonBlob);
+            jsonLink.download = `ONET_Full_Archive_${todayISO}.json`;
+            setTimeout(() => jsonLink.click(), 300);
+
+            showToast('ดาวน์โหลดไฟล์สำรองคะแนน (.CSV สำหรับ Excel และ .JSON) เรียบร้อยแล้ว', 'success');
+        }
+
+        function openAcademicYearResetModal() {
+            if (state.role !== 'admin') return;
+            document.getElementById('reset-opt-roster').checked = true;
+            document.getElementById('reset-opt-results').checked = false;
+            document.getElementById('modal-academic-year-reset').classList.remove('hidden');
+        }
+
+        function closeAcademicYearResetModal() {
+            document.getElementById('modal-academic-year-reset').classList.add('hidden');
+        }
+
+        function confirmAcademicYearReset() {
+            if (state.role !== 'admin') return;
+            const clearRoster = document.getElementById('reset-opt-roster').checked;
+            const clearResults = document.getElementById('reset-opt-results').checked;
+
+            if (!clearRoster && !clearResults) {
+                showToast('กรุณาเลือกอย่างน้อย 1 รายการที่ต้องการล้างข้อมูล', 'error');
+                return;
+            }
+
+            if (clearRoster) {
+                state.roster.P6 = [];
+                state.roster.M3 = [];
+                if (window.cloudSync) {
+                    window.cloudSync.saveConfigDoc('roster', { P6: [], M3: [] });
+                }
+            }
+
+            if (clearResults) {
+                const oldResults = [...state.results];
+                const oldEvents = [...state.events];
+                state.results = [];
+                state.events = [];
+                state.activeEventId = null;
+                if (window.cloudSync) {
+                    oldResults.forEach(r => window.cloudSync.deleteResult(r));
+                    oldEvents.forEach(e => window.cloudSync.deleteEvent(e.id));
+                    window.cloudSync.saveConfigDoc('active_event', { activeEventId: null });
+                }
+            }
+
+            renderActiveEventsList();
+            refreshLoginPortal();
+            closeAcademicYearResetModal();
+            showToast('รีเซ็ตข้อมูลสำหรับขึ้นปีการศึกษาใหม่เรียบร้อยแล้ว (คลังข้อสอบทั้งหมดยังคงอยู่ครบ)', 'success');
         }
 
         // ---------------------------------------------------------
