@@ -1100,6 +1100,7 @@
             </div>
         </div>
     </div>
+
     <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500 no-print space-y-1">
         <div>ระบบจำลองการสอบมาตรฐาน O-NET สาระที่ 4 เทคโนโลยี (ป.6 / ม.3) • โรงเรียนวัดพระธาตุ สพป.สุพรรณบุรี เขต 1</div>
         <div class="font-semibold text-slate-600">Create by นายเกริกฤทธิ์ เมฆดี</div>
@@ -1177,12 +1178,17 @@
                 }
             },
             async saveCustomQuestion(qObj) {
-                if (!this.ready || !this.user || !this.db) return;
+                if (!this.ready || !this.user || !this.db) return false;
                 try {
                     const ref = doc(this.db, 'artifacts', appId, 'public', 'data', 'onet_custom_questions', qObj.id);
                     await setDoc(ref, qObj);
+                    return true;
                 } catch (e) {
                     console.error('saveCustomQuestion error:', e);
+                    if (typeof window.showToast === 'function') {
+                        window.showToast('บันทึกขึ้นคลาวด์ไม่สำเร็จ (ตรวจสอบสิทธิ์ Firestore หรือเปิด Anonymous Auth)', 'error');
+                    }
+                    return false;
                 }
             },
             async deleteQuestionRecord(grade, qId) {
@@ -1287,7 +1293,6 @@
                 onSnapshot(eventsCol, (snap) => {
                     if (!window.state) return;
                     if (snap.empty) {
-                        // Seed default event to cloud on first initialization
                         window.state.events.forEach(evt => window.cloudSync.saveEvent(evt));
                         return;
                     }
@@ -1311,9 +1316,13 @@
                     snap.forEach(d => cloudCustom.push(d.data()));
                     ['P6', 'M3'].forEach(g => {
                         const baseItems = window.state.itemBank[g].filter(q => !q.id.includes('-NEW-'));
-                        const customForGrade = cloudCustom.filter(q => q.grade === g);
-                        window.state.itemBank[g] = [...customForGrade, ...baseItems];
+                        const localCustom = window.state.itemBank[g].filter(q => q.id.includes('-NEW-'));
+                        const customMap = new Map();
+                        localCustom.forEach(q => customMap.set(q.id, q));
+                        cloudCustom.filter(q => q.grade === g).forEach(q => customMap.set(q.id, q));
+                        window.state.itemBank[g] = [...Array.from(customMap.values()), ...baseItems];
                     });
+                    if (typeof window.saveCustomQuestionsLocalBackup === 'function') window.saveCustomQuestionsLocalBackup();
                     if (typeof window.renderQuestionBankInventory === 'function') window.renderQuestionBankInventory();
                 }, (err) => console.error('onet_custom_questions snapshot error:', err));
 
@@ -1336,7 +1345,6 @@
                 onSnapshot(resultsCol, (snap) => {
                     if (!window.state) return;
                     if (snap.empty) {
-                        // Seed initial sample results to cloud once
                         window.state.results.forEach(r => window.cloudSync.saveResult(r));
                         return;
                     }
@@ -1489,7 +1497,6 @@
         function buildInitialItemBank() {
             const bank = { P6: [], M3: [] };
 
-            // Curated seed items for P6
             const p6Seeds = [
                 {
                     ind: 'ว 4.2 ป.6/1',
@@ -1532,7 +1539,6 @@
                 }
             ];
 
-            // Curated seed items for M3 (including long scenario-based ว 4.1 ม.3/1–ม.3/5)
             const m3Seeds = [
                 {
                     ind: 'ว 4.1 ม.3/1–ม.3/5',
@@ -1578,7 +1584,7 @@
                     choices: [
                         'ตรวจสอบหลักฐานงานวิจัยทางการแพทย์จากเว็บไซต์สถาบันการแพทย์หรือกระทรวงสาธารณสุข',
                         'เชื่อถือได้ทันทีเนื่องจากมียอดกดถูกใจและยอดแชร์มากกว่า 50,000 ครั้ง',
-                        'ทดลองดื่มตามคำแนะนำเป็นเวลา 1 สัปดาห์เพื่อพิสูจน์ผลด้วยตนเอง',
+                        'ทดลองดื่มตามคำแนะนำเป็นเวลา 1 สปดาห์เพื่อพิสูจน์ผลด้วยตนเอง',
                         'ส่งต่อให้ผู้สูงอายุในครอบครัวอ่านเพื่อป้องกันโรคไว้ก่อน'
                     ],
                     correct: 0,
@@ -1598,7 +1604,6 @@
                 }
             ];
 
-            // Generate 50 items per indicator for P6 (200 total) and 50 items per indicator for M3 (250 total)
             ['P6', 'M3'].forEach(grade => {
                 const indicators = INDICATORS_BY_GRADE[grade];
                 const seeds = grade === 'P6' ? p6Seeds : m3Seeds;
@@ -1620,7 +1625,6 @@
                                 explanation: seed.explanation
                             });
                         } else {
-                            // Varied scenario templates per indicator
                             bank[grade].push(generateVariedBankItem(grade, indObj, indIdx, i, codeNum));
                         }
                     }
@@ -1690,7 +1694,6 @@
                     explanation: 'การจำกัดสิทธิ์การเข้าถึงข้อมูลและไม่เผยแพร่ข้อมูลส่วนบุคคลสำคัญช่วยป้องกันการโจรกรรมข้อมูลและอาชญากรรมไซเบอร์'
                 };
             } else {
-                // M3 Varied Items across 5 consolidated indicators
                 if (indIdx === 0) {
                     const budget = 1500 + (num % 5) * 200;
                     return {
@@ -1773,7 +1776,7 @@
         const tomorrowISO = new Date(Date.now() + 86400000).toISOString().split('T')[0];
 
         const state = {
-            role: null, // 'student' | 'teacher' | 'admin'
+            role: null,
             staffLoginRole: 'teacher',
             passwords: {
                 teacher: 'wpt1234',
@@ -1816,11 +1819,8 @@
             ],
             activeEventId: 'EVT-DEFAULT-P6',
             itemBank: buildInitialItemBank(),
-            // Active Student Exam Session
             examSession: null,
-            // Recorded Exam Results (pre-seeded with sample class data + live submissions)
             results: [],
-            // Pending modal targets
             pendingCancelEventId: null,
             pendingDeleteQuestionId: null,
             pendingDeleteQuestionGrade: null,
@@ -1829,7 +1829,6 @@
             selectedIndividualStudentReport: null
         };
 
-        // Pre-seed realistic student attempt records so Teacher/Admin reports & A4 sheets work immediately
         function seedSampleResults() {
             ['P6', 'M3'].forEach(grade => {
                 const indicators = INDICATORS_BY_GRADE[grade];
@@ -1839,7 +1838,6 @@
                     const byInd = {};
                     let totalCorrect = 0;
                     indicators.forEach((ind, iIdx) => {
-                        // Deterministic varied scores per student
                         const ratio = Math.min(1, Math.max(0.35, ((stu.seatNumber * 17 + iIdx * 23) % 65 + 35) / 100));
                         const correct = Math.round(ind.weight * ratio);
                         byInd[ind.code] = { correct, total: ind.weight };
@@ -1865,7 +1863,6 @@
         // ---------------------------------------------------------
         // 5. DETERMINISTIC VARIANT & TEST BLUEPRINT SAMPLING
         // ---------------------------------------------------------
-        // Alternating block pattern: 1-2-3-4 / 4-3-2-1
         function getVariantByStudentNumber(seatNumber) {
             const n = Math.max(1, parseInt(seatNumber, 10) || 1);
             const block = Math.floor((n - 1) / 4);
@@ -1898,26 +1895,22 @@
             let masterItems = [];
 
             if (scope === 'ALL') {
-                // Draw 30 items strictly according to official Test Blueprint weights
                 indicators.forEach((indObj, idx) => {
                     const indPool = pool.filter(q => q.indicator === indObj.code);
                     const shuffledPool = seededShuffle(indPool, eventSeed + idx * 97);
                     masterItems.push(...shuffledPool.slice(0, indObj.weight));
                 });
             } else {
-                // Single-indicator focused practice (30 items from selected indicator)
                 const indPool = pool.filter(q => q.indicator === scope);
                 const shuffledPool = seededShuffle(indPool, eventSeed + 503);
                 masterItems.push(...shuffledPool.slice(0, 30));
             }
 
-            // Ensure exactly 30 items
             while (masterItems.length < 30 && pool.length > 0) {
                 masterItems.push(pool[masterItems.length % pool.length]);
             }
             masterItems = masterItems.slice(0, 30);
 
-            // Variant 1 = standard order; Variants 2, 3, 4 = deterministic question & choice permutation
             const qList = variant === 1 ? masterItems : seededShuffle(masterItems, eventSeed + variant * 131);
 
             return qList.map((item, qIdx) => {
@@ -2062,7 +2055,6 @@
             bannerTitle.textContent = evt.name;
             bannerDetails.textContent = `วันที่เปิดสอบ: ${evt.startDate} ถึง ${evt.endDate} • ขอบเขต: ${scopeLabel} • เวลาทำข้อสอบ ${evt.durationMinutes} นาที`;
 
-            // Update Locked Grade Box
             const gShort = evt.grade === 'P6' ? 'ป.6' : 'ม.3';
             document.getElementById('login-grade-short').textContent = gShort;
             document.getElementById('login-grade-full-title').textContent = evt.grade === 'P6' ? 'ประถมศึกษาปีที่ 6 (ป.6)' : 'มัธยมศึกษาปีที่ 3 (ม.3)';
@@ -2070,7 +2062,6 @@
                 ? 'มาตรฐาน ว 4.2 วิทยาการคำนวณ (4 ตัวชี้วัดหลัก)'
                 : 'มาตรฐาน ว 4.1 (สถานการณ์รวม) และ ว 4.2 (รวม 5 หมวดหลัก)';
 
-            // Populate Students for Event's Locked Grade (Do not expose exam variant number to students)
             const students = [...(state.roster[evt.grade] || [])].sort((a, b) => a.seatNumber - b.seatNumber);
             dropdown.innerHTML = students.map(s => {
                 return `<option value="${s.seatNumber}">เลขที่ ${s.seatNumber} — ${s.name}</option>`;
@@ -2249,7 +2240,6 @@
             document.getElementById('current-q-number').textContent = `ข้อที่ ${idx + 1} / 30`;
             document.getElementById('current-q-indicator').textContent = q.indicator;
 
-            // Render Question Prompt (Restore highlighted HTML if student highlighted text earlier)
             const qTextEl = document.getElementById('current-q-text');
             if (sess.highlightedHtml[idx]) {
                 qTextEl.innerHTML = sess.highlightedHtml[idx];
@@ -2257,7 +2247,6 @@
                 qTextEl.textContent = q.text;
             }
 
-            // Render Image/SVG BEFORE Choices
             const mediaBox = document.getElementById('current-q-media-box');
             const mediaContent = document.getElementById('current-q-media-content');
             if (q.image || q.svg) {
@@ -2272,7 +2261,6 @@
                 mediaContent.innerHTML = '';
             }
 
-            // Render Choice Buttons (ก, ข, ค, ง)
             const letters = ['ก', 'ข', 'ค', 'ง'];
             const choicesWrap = document.getElementById('current-q-choices');
             choicesWrap.innerHTML = q.displayChoices.map((ch, cIdx) => {
@@ -2292,7 +2280,6 @@
                 `;
             }).join('');
 
-            // Update Flag & Prev/Next buttons
             const flagBtn = document.getElementById('btn-flag-question');
             if (sess.flags[idx]) {
                 flagBtn.className = 'px-3 py-1.5 rounded-xl bg-amber-100 border border-amber-400 text-xs font-bold text-amber-900 transition flex items-center gap-1.5';
@@ -2351,7 +2338,6 @@
             renderCurrentQuestion();
         }
 
-        // Question Text Highlighter
         function applyQuestionHighlight(bgColor) {
             const sess = state.examSession;
             if (!sess) return;
@@ -2389,7 +2375,6 @@
             showToast('ล้างแถบไฮไลท์ในข้อนี้แล้ว');
         }
 
-        // Image / SVG Zoom Modal (1.6x - 2.1x)
         function openZoomModal() {
             const sess = state.examSession;
             if (!sess) return;
@@ -2434,7 +2419,6 @@
             document.getElementById('modal-image-zoom').classList.add('hidden');
         }
 
-        // Draggable Floating Calculator Pop-up
         const calcState = {
             current: '0',
             previous: null,
@@ -2582,7 +2566,6 @@
             updateCalcUI();
         }
 
-        // HTML5 Canvas Scratchpad
         let scratchCtx = null;
         let isDrawingScratch = false;
         let scratchPenColor = '#1e293b';
@@ -2649,7 +2632,6 @@
             scratchCtx.clearRect(0, 0, canvas.width, canvas.height);
         }
 
-        // Submit Exam Flow
         function openSubmitModal() {
             const sess = state.examSession;
             if (!sess) return;
@@ -2673,7 +2655,7 @@
             sess.submitted = true;
             document.getElementById('exam-calculator-panel').classList.add('hidden');
 
-            // Score calculation & per-indicator aggregation
+            const timeUsed = Math.max(1, sess.totalSeconds - Math.max(0, sess.remainingSeconds));
             let totalScore = 0;
             const byIndicator = {};
             INDICATORS_BY_GRADE[sess.grade].forEach(ind => {
@@ -2692,7 +2674,6 @@
                 }
             });
 
-            // Save/Replace student result in state.results & sync to cloud
             const resultRecord = {
                 eventId: sess.eventId,
                 grade: sess.grade,
@@ -2709,7 +2690,6 @@
             state.results.push(resultRecord);
             if (window.cloudSync) window.cloudSync.saveResult(resultRecord);
 
-            // Populate Student Result View (Score Only + Conditional Explanations)
             const minsUsed = Math.floor(timeUsed / 60);
             const secsUsed = timeUsed % 60;
             const pct = ((totalScore / 30) * 100).toFixed(1);
@@ -2826,7 +2806,6 @@
                 : 0;
             const avgTotalPct = ((avgTotalScore / 30) * 100).toFixed(1);
 
-            // 1. Render Indicator Summary & Remedial Teaching Recommendations
             document.getElementById('ind-report-heading').textContent = `รายงานวิเคราะห์รายตัวชี้วัดและคำแนะนำการสอนเสริม — ${gradeLabel}`;
             document.getElementById('ind-report-subheading').textContent = `รอบสอบ: ${eventTitle} • โรงเรียนวัดพระธาตุ สพป.สุพรรณบุรี เขต 1`;
             document.getElementById('ind-report-summary-pill').textContent = `ผู้เข้าสอบ ${records.length} คน • คะแนนเฉลี่ย ${avgTotalScore.toFixed(1)}/30 (${avgTotalPct}%)`;
@@ -2889,7 +2868,6 @@
                 `;
             }).join('');
 
-            // 2. Render Individual Scores Table
             document.getElementById('indiv-table-heading').textContent = `ตารางสรุปผลคะแนนรายบุคคล — ${gradeLabel}`;
             const headRow = document.getElementById('indiv-table-head-row');
             headRow.innerHTML = `
@@ -2925,7 +2903,6 @@
                 `;
             }).join('');
 
-            // Store sorted records for A4 sheet lookup
             window._currentReportRecords = records;
             window._currentReportClassAvg = avgTotalScore;
             window._currentReportEventTitle = eventTitle;
@@ -2944,7 +2921,6 @@
             const pct = ((student.score / student.total) * 100).toFixed(1);
             const classAvgPct = ((classAvg / 30) * 100).toFixed(1);
 
-            // Compute class rank
             const sortedByScore = [...records].sort((a, b) => b.score - a.score);
             const rank = sortedByScore.findIndex(r => r.seatNumber === student.seatNumber) + 1;
 
@@ -3121,9 +3097,32 @@
             if (!file) return;
             const reader = new FileReader();
             reader.onload = (e) => {
-                state.qbUploadedImageBase64 = e.target.result;
-                document.getElementById('qb-image-preview').src = e.target.result;
-                document.getElementById('qb-image-preview-wrap').classList.remove('hidden');
+                const img = new Image();
+                img.onload = () => {
+                    const maxDim = 900;
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w > h) {
+                            h = Math.round((h * maxDim) / w);
+                            w = maxDim;
+                        } else {
+                            w = Math.round((w * maxDim) / h);
+                            h = maxDim;
+                        }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+
+                    state.qbUploadedImageBase64 = compressedDataUrl;
+                    document.getElementById('qb-image-preview').src = compressedDataUrl;
+                    document.getElementById('qb-image-preview-wrap').classList.remove('hidden');
+                };
+                img.src = e.target.result;
             };
             reader.readAsDataURL(file);
         }
@@ -3139,7 +3138,7 @@
             const lines = rawText.split(/\r?\n/);
             const promptLines = [];
             const choicesMap = { 0: null, 1: null, 2: null, 3: null };
-            const prefixRegex = /^\s*([กขคง1234])[\.\)\:]\s*(.+)$/;
+            const prefixRegex = /^\s*([กขคง1234])(?:[\.\)\:\-\s]+)\s*(.+)$/;
             const mapKey = { 'ก': 0, '1': 0, 'ข': 1, '2': 1, 'ค': 2, '3': 2, 'ง': 3, '4': 3 };
 
             lines.forEach(line => {
@@ -3151,6 +3150,21 @@
                 }
             });
 
+            if (!(choicesMap[0] && choicesMap[1] && choicesMap[2] && choicesMap[3])) {
+                const inlineMatch = rawText.match(/([\s\S]*?)(?:^|\s)ก[\.\)\:]\s*([\s\S]+?)\s+ข[\.\)\:]\s*([\s\S]+?)\s+ค[\.\)\:]\s*([\s\S]+?)\s+ง[\.\)\:]\s*([\s\S]+)$/);
+                if (inlineMatch) {
+                    return {
+                        prompt: inlineMatch[1].trim(),
+                        choices: [
+                            inlineMatch[2].trim(),
+                            inlineMatch[3].trim(),
+                            inlineMatch[4].trim(),
+                            inlineMatch[5].trim()
+                        ]
+                    };
+                }
+            }
+
             if (choicesMap[0] && choicesMap[1] && choicesMap[2] && choicesMap[3]) {
                 return {
                     prompt: promptLines.join('\n').trim(),
@@ -3160,7 +3174,34 @@
             return null;
         }
 
-        function addNewQuestionToBank() {
+        function saveCustomQuestionsLocalBackup() {
+            try {
+                const customP6 = state.itemBank.P6.filter(q => q.id.includes('-NEW-'));
+                const customM3 = state.itemBank.M3.filter(q => q.id.includes('-NEW-'));
+                localStorage.setItem('onet_custom_questions_backup', JSON.stringify({ P6: customP6, M3: customM3 }));
+            } catch (e) {
+                console.warn('LocalStorage backup warning:', e);
+            }
+        }
+
+        function loadCustomQuestionsLocalBackup() {
+            try {
+                const raw = localStorage.getItem('onet_custom_questions_backup');
+                if (!raw) return;
+                const parsed = JSON.parse(raw);
+                ['P6', 'M3'].forEach(g => {
+                    if (Array.isArray(parsed[g]) && parsed[g].length > 0) {
+                        const existingIds = new Set(state.itemBank[g].map(q => q.id));
+                        const toPrepend = parsed[g].filter(q => !existingIds.has(q.id));
+                        state.itemBank[g] = [...toPrepend, ...state.itemBank[g]];
+                    }
+                });
+            } catch (e) {
+                console.warn('Load LocalStorage backup warning:', e);
+            }
+        }
+
+        async function addNewQuestionToBank() {
             const grade = document.getElementById('qb-grade').value;
             const indicator = document.getElementById('qb-indicator').value;
             const rawText = document.getElementById('qb-combined-text').value.trim();
@@ -3174,11 +3215,11 @@
 
             const parsed = parseCombinedQuestionAndChoices(rawText);
             if (!parsed || !parsed.prompt) {
-                showToast('กรุณาระบุตัวเลือก ก. ข. ค. ง. ให้ครบทั้ง 4 ข้อต่อท้ายโจทย์', 'error');
+                showToast('รูปแบบไม่ครบถ้วน: กรุณาพิมพ์โจทย์ด้านบน และขึ้นบรรทัดใหม่ ก. ข. ค. ง. ให้ครบทั้ง 4 ตัวเลือก', 'error');
                 return;
             }
 
-            const newId = `${grade}-NEW-${String(state.itemBank[grade].length + 1).padStart(3, '0')}`;
+            const newId = `${grade}-NEW-${Date.now().toString().slice(-6)}`;
             const newQuestionObj = {
                 id: newId,
                 grade,
@@ -3191,7 +3232,12 @@
                 explanation: explanation || 'เฉลยตามหลักการของตัวชี้วัด ' + indicator
             };
             state.itemBank[grade].unshift(newQuestionObj);
-            if (window.cloudSync) window.cloudSync.saveCustomQuestion(newQuestionObj);
+            saveCustomQuestionsLocalBackup();
+
+            let cloudSaved = false;
+            if (window.cloudSync && window.cloudSync.ready) {
+                cloudSaved = await window.cloudSync.saveCustomQuestion(newQuestionObj);
+            }
 
             document.getElementById('qb-combined-text').value = '';
             document.getElementById('qb-explanation').value = '';
@@ -3199,7 +3245,11 @@
 
             document.getElementById('qb-filter-grade').value = grade;
             onQbFilterGradeChange();
-            showToast(`บันทึกข้อสอบรหัส ${newId} เข้าคลังข้อสอบเรียบร้อยแล้ว`, 'success');
+            if (cloudSaved) {
+                showToast(`บันทึกข้อสอบรหัส ${newId} ลงฐานข้อมูลคลาวด์เรียบร้อยแล้ว`, 'success');
+            } else {
+                showToast(`บันทึกข้อสอบรหัส ${newId} ลงคลังในเครื่องแล้ว (รอซิงค์คลาวด์)`, 'success');
+            }
         }
 
         function onQbFilterGradeChange() {
@@ -3224,7 +3274,6 @@
             const selectedInd = document.getElementById('qb-filter-indicator').value;
             const search = document.getElementById('qb-filter-search').value.trim().toLowerCase();
 
-            // Render Indicator Summary Cards
             const indicators = INDICATORS_BY_GRADE[grade];
             const countsGrid = document.getElementById('qb-indicator-counts-grid');
             countsGrid.innerHTML = indicators.map(ind => {
@@ -3239,14 +3288,12 @@
                 `;
             }).join('');
 
-            // Filter Items
             const filtered = state.itemBank[grade].filter(q => {
                 const matchInd = selectedInd === 'ALL' || q.indicator === selectedInd;
                 const matchSearch = !search || q.text.toLowerCase().includes(search) || q.id.toLowerCase().includes(search);
                 return matchInd && matchSearch;
             });
 
-            // Show Bulk Delete button when a specific indicator is selected and has questions
             const bulkDelBtn = document.getElementById('btn-bulk-delete-indicator');
             const bulkDelLabel = document.getElementById('btn-bulk-delete-indicator-label');
             const indicatorTotalCount = selectedInd === 'ALL'
@@ -3306,6 +3353,7 @@
             const id = state.pendingDeleteQuestionId;
             if (g && id) {
                 state.itemBank[g] = state.itemBank[g].filter(q => q.id !== id);
+                saveCustomQuestionsLocalBackup();
                 if (window.cloudSync) window.cloudSync.deleteQuestionRecord(g, id);
                 renderQuestionBankInventory();
                 showToast(`ลบข้อสอบ ${id} ออกจากคลังเรียบร้อยแล้ว`, 'success');
@@ -3347,6 +3395,7 @@
 
             if (count > 0) {
                 state.itemBank[grade] = state.itemBank[grade].filter(q => q.indicator !== selectedInd);
+                saveCustomQuestionsLocalBackup();
                 if (window.cloudSync) {
                     targetItems.forEach(q => window.cloudSync.deleteQuestionRecord(grade, q.id));
                 }
@@ -3407,7 +3456,6 @@
                 return;
             }
 
-            // Replace if seat number exists, or append and sort
             state.roster[grade] = state.roster[grade].filter(s => s.seatNumber !== seatNum);
             state.roster[grade].push({ seatNumber: seatNum, name });
             state.roster[grade].sort((a, b) => a.seatNumber - b.seatNumber);
@@ -3470,7 +3518,6 @@
 
         function exportAcademicYearBackup() {
             if (state.role !== 'admin') return;
-            // 1. Download CSV summary of all student scores for Excel
             const csvRows = [
                 ['ปี/วันที่บันทึก', 'รหัสรอบสอบ', 'ระดับชั้น', 'เลขที่', 'ชื่อ-นามสกุล', 'ชุดข้อสอบ', 'คะแนนรวม', 'คะแนนเต็ม', 'ร้อยละ']
             ];
@@ -3495,7 +3542,6 @@
             csvLink.download = `ONET_Scores_Backup_${todayISO}.csv`;
             csvLink.click();
 
-            // 2. Download full JSON archive (roster + events + results)
             const archivePayload = {
                 exportedAt: new Date().toISOString(),
                 school: 'โรงเรียนวัดพระธาตุ สพป.สุพรรณบุรี เขต 1',
@@ -3711,6 +3757,8 @@
 
         // Expose state & UI handlers globally for realtime cloud database sync
         window.state = state;
+        window.showToast = showToast;
+        window.saveCustomQuestionsLocalBackup = saveCustomQuestionsLocalBackup;
         window.refreshLoginPortal = refreshLoginPortal;
         window.renderActiveEventsList = renderActiveEventsList;
         window.renderQuestionBankInventory = renderQuestionBankInventory;
@@ -3721,6 +3769,7 @@
         // 13. INITIALIZATION ON WINDOW LOAD
         // ---------------------------------------------------------
         window.onload = function() {
+            loadCustomQuestionsLocalBackup();
             document.getElementById('event-start-date').value = todayISO;
             document.getElementById('event-end-date').value = tomorrowISO;
             populateEventScopeIndicators();
