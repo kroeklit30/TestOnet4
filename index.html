@@ -330,7 +330,7 @@
              VIEW 1: STUDENT EXAM ENGINE (30 ITEMS, HORIZONTAL TOP NAV, SCRATCHPAD & FLOATING DRAGGABLE CALCULATOR)
         ========================================================== -->
         <section id="view-exam" class="hidden space-y-4">
-            <!-- Exam Header Bar -->
+                    <!-- Exam Header Bar -->
             <div class="bg-white rounded-2xl border border-slate-200 px-4 sm:px-6 py-3.5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3">
                     <span id="exam-variant-badge" class="px-3 py-1 rounded-lg bg-academic-700 text-white font-bold text-xs sm:text-sm">O-NET</span>
@@ -365,7 +365,7 @@
             <div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 shadow-sm space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2.5">
-                        <h3 class="font-bold text-xs sm:text-sm text-slate-800"><i class="fa-solid fa-table-cells text-academic-600 mr-1.5"></i>แผงนำทางข้อสอบ (30 ข้อ)</h3>
+                        <h3 id="question-nav-title" class="font-bold text-xs sm:text-sm text-slate-800"><i class="fa-solid fa-table-cells text-academic-600 mr-1.5"></i>แผงนำทางข้อสอบ (30 ข้อ)</h3>
                         <span id="answered-count-label" class="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700">ทำแล้ว 0/30</span>
                     </div>
                     <div class="flex items-center gap-3 text-[11px] text-slate-500">
@@ -877,7 +877,7 @@
                     <div class="border-b border-slate-100 pb-4">
                         <span class="text-xs font-bold uppercase tracking-wider text-academic-600">สิทธิ์เฉพาะผู้ดูแลระบบ (Admin Only)</span>
                         <h1 class="text-xl font-bold text-slate-900 mt-0.5">สร้างและกำหนดรอบการสอบ (Event Scheduler)</h1>
-                        <p class="text-xs text-slate-500 mt-0.5">กำหนดระดับชั้นที่เปิดสอบ ระยะเวลาทำข้อสอบ (นาที) ขอบเขตตัวชี้วัด และการแสดงผลเฉลย</p>
+                        <p class="text-xs text-slate-500 mt-0.5">กำหนดระดับชั้นที่เปิดสอบ จำนวนข้อสอบ (15–30 ข้อ) ระยะเวลาทำข้อสอบ ขอบเขตตัวชี้วัด และการแสดงผลเฉลย</p>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -894,9 +894,15 @@
                             </select>
                         </div>
 
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">เวลาทำข้อสอบ (นาที)</label>
-                            <input type="number" id="event-duration-minutes" value="60" min="1" max="300" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-bold text-slate-800">
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">จำนวนข้อสอบ (15–30 ข้อ)</label>
+                                <input type="number" id="event-question-count" value="30" min="15" max="30" onchange="populateEventScopeIndicators()" oninput="populateEventScopeIndicators()" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-bold text-academic-800">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">เวลาทำข้อสอบ (นาที)</label>
+                                <input type="number" id="event-duration-minutes" value="60" min="1" max="300" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-bold text-slate-800">
+                            </div>
                         </div>
 
                         <div>
@@ -914,6 +920,7 @@
                             <select id="event-scope-select" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm">
                                 <!-- Populated via JS -->
                             </select>
+                            <p id="event-distribution-hint" class="text-[11px] text-academic-700 mt-1 font-medium"></p>
                         </div>
 
                         <div class="sm:col-span-2 bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex items-center justify-between gap-3">
@@ -1809,6 +1816,7 @@
                     id: 'EVT-DEFAULT-P6',
                     name: 'การทดสอบจำลอง O-NET วิทยาศาสตร์และเทคโนโลยี ป.6 (รอบที่ 1)',
                     grade: 'P6',
+                    questionCount: 30,
                     durationMinutes: 60,
                     startDate: todayISO,
                     endDate: tomorrowISO,
@@ -1889,27 +1897,69 @@
             return arr;
         }
 
-        function buildExamQuestionsForSession(grade, scope, variant, eventSeed) {
+        function computeIndicatorQuotas(grade, totalQuestions) {
+            const indicators = INDICATORS_BY_GRADE[grade];
+            const count = Math.min(30, Math.max(15, parseInt(totalQuestions, 10) || 30));
+            const quotas = {};
+
+            if (grade === 'P6') {
+                // ป.6: เฉลี่ยให้เท่าๆ กันทุกตัวชี้วัด (4 ตัวชี้วัด)
+                const base = Math.floor(count / indicators.length);
+                let remainder = count % indicators.length;
+                indicators.forEach((ind, idx) => {
+                    quotas[ind.code] = base + (idx < remainder ? 1 : 0);
+                });
+            } else {
+                // ม.3: ดึงข้อสอบจากตัวชี้วัด ว 4.1 50% และตัวชี้วัด ว 4.2 50%
+                const ind41 = indicators.filter(ind => ind.code.startsWith('ว 4.1'));
+                const ind42 = indicators.filter(ind => ind.code.startsWith('ว 4.2'));
+                const target41 = Math.round(count * 0.5);
+                const target42 = count - target41;
+
+                if (ind41.length > 0) {
+                    const base41 = Math.floor(target41 / ind41.length);
+                    let rem41 = target41 % ind41.length;
+                    ind41.forEach((ind, idx) => {
+                        quotas[ind.code] = base41 + (idx < rem41 ? 1 : 0);
+                    });
+                }
+                if (ind42.length > 0) {
+                    const base42 = Math.floor(target42 / ind42.length);
+                    let rem42 = target42 % ind42.length;
+                    ind42.forEach((ind, idx) => {
+                        quotas[ind.code] = base42 + (idx < rem42 ? 1 : 0);
+                    });
+                }
+            }
+            return quotas;
+        }
+
+        function buildExamQuestionsForSession(grade, scope, variant, eventSeed, questionCount = 30) {
+            const totalTarget = Math.min(30, Math.max(15, parseInt(questionCount, 10) || 30));
             const indicators = INDICATORS_BY_GRADE[grade];
             const pool = state.itemBank[grade];
             let masterItems = [];
 
             if (scope === 'ALL') {
+                const quotas = computeIndicatorQuotas(grade, totalTarget);
                 indicators.forEach((indObj, idx) => {
-                    const indPool = pool.filter(q => q.indicator === indObj.code);
-                    const shuffledPool = seededShuffle(indPool, eventSeed + idx * 97);
-                    masterItems.push(...shuffledPool.slice(0, indObj.weight));
+                    const quota = quotas[indObj.code] || 0;
+                    if (quota > 0) {
+                        const indPool = pool.filter(q => q.indicator === indObj.code);
+                        const shuffledPool = seededShuffle(indPool, eventSeed + idx * 97);
+                        masterItems.push(...shuffledPool.slice(0, quota));
+                    }
                 });
             } else {
                 const indPool = pool.filter(q => q.indicator === scope);
                 const shuffledPool = seededShuffle(indPool, eventSeed + 503);
-                masterItems.push(...shuffledPool.slice(0, 30));
+                masterItems.push(...shuffledPool.slice(0, totalTarget));
             }
 
-            while (masterItems.length < 30 && pool.length > 0) {
+            while (masterItems.length < totalTarget && pool.length > 0) {
                 masterItems.push(pool[masterItems.length % pool.length]);
             }
-            masterItems = masterItems.slice(0, 30);
+            masterItems = masterItems.slice(0, totalTarget);
 
             const qList = variant === 1 ? masterItems : seededShuffle(masterItems, eventSeed + variant * 131);
 
@@ -1930,21 +1980,28 @@
         }
 
         // ---------------------------------------------------------
-        // 6. UI HELPERS & NAVIGATION
+        // 6. VIEW NAVIGATION & TOAST NOTIFICATIONS
         // ---------------------------------------------------------
-        function showToast(msg, type = 'info') {
+        function showToast(message, type = 'info') {
             const banner = document.getElementById('toast-banner');
-            const text = document.getElementById('toast-text');
-            const icon = document.getElementById('toast-icon');
-            text.textContent = msg;
-            icon.className = type === 'error'
-                ? 'fa-solid fa-circle-exclamation text-red-400'
-                : type === 'success'
-                    ? 'fa-solid fa-circle-check text-emerald-400'
-                    : 'fa-solid fa-circle-info text-academic-400';
+            const textEl = document.getElementById('toast-text');
+            const iconEl = document.getElementById('toast-icon');
+            if (!banner || !textEl || !iconEl) return;
+
+            textEl.textContent = message;
+            if (type === 'success') {
+                iconEl.className = 'fa-solid fa-circle-check text-emerald-400';
+            } else if (type === 'error') {
+                iconEl.className = 'fa-solid fa-circle-exclamation text-red-400';
+            } else {
+                iconEl.className = 'fa-solid fa-circle-info text-academic-400';
+            }
+
             banner.classList.remove('hidden');
             clearTimeout(window._toastTimer);
-            window._toastTimer = setTimeout(() => banner.classList.add('hidden'), 3600);
+            window._toastTimer = setTimeout(() => {
+                banner.classList.add('hidden');
+            }, 3600);
         }
 
         function switchView(viewName) {
@@ -1954,13 +2011,11 @@
                 if (el) el.classList.toggle('hidden', v !== viewName);
 
                 const navBtn = document.getElementById(`nav-btn-${v}`);
-                if (navBtn) {
+                if (navBtn && !navBtn.classList.contains('hidden')) {
                     if (v === viewName) {
-                        navBtn.classList.add('bg-academic-50', 'text-academic-700', 'border', 'border-academic-200');
-                        navBtn.classList.remove('text-slate-600', 'hover:bg-slate-100');
+                        navBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-1.5 bg-academic-50 text-academic-700 border border-academic-200';
                     } else {
-                        navBtn.classList.remove('bg-academic-50', 'text-academic-700', 'border', 'border-academic-200');
-                        navBtn.classList.add('text-slate-600', 'hover:bg-slate-100');
+                        navBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-1.5 text-slate-600 hover:bg-slate-100';
                     }
                 }
             });
@@ -2051,7 +2106,10 @@
                 startBtn.classList.add('opacity-50', 'cursor-not-allowed');
             }
 
-            const scopeLabel = evt.scope === 'ALL' ? 'ครบทุกตัวชี้วัดตาม Test Blueprint (30 ข้อ)' : `เน้นเฉพาะตัวชี้วัด ${evt.scope} (30 ข้อ)`;
+            const qCount = parseInt(evt.questionCount, 10) || 30;
+            const scopeLabel = evt.scope === 'ALL'
+                ? `ครบทุกตัวชี้วัด (${qCount} ข้อ — ${evt.grade === 'P6' ? 'เฉลี่ยเท่ากันทุกตัวชี้วัด' : 'ว 4.1 50% / ว 4.2 50%'})`
+                : `เน้นเฉพาะตัวชี้วัด ${evt.scope} (${qCount} ข้อ)`;
             bannerTitle.textContent = evt.name;
             bannerDetails.textContent = `วันที่เปิดสอบ: ${evt.startDate} ถึง ${evt.endDate} • ขอบเขต: ${scopeLabel} • เวลาทำข้อสอบ ${evt.durationMinutes} นาที`;
 
@@ -2075,9 +2133,10 @@
             if (!evt) return;
             const seatNum = parseInt(document.getElementById('student-dropdown').value, 10) || 1;
             const gShort = evt.grade === 'P6' ? 'ป.6' : 'ม.3';
+            const qCount = parseInt(evt.questionCount, 10) || 30;
             document.getElementById('preview-variant-badge').textContent = `ระดับชั้น ${gShort}`;
-            document.getElementById('preview-variant-title').textContent = 'แบบทดสอบมาตรฐานตามโครงสร้าง Test Blueprint';
-            document.getElementById('preview-variant-desc').textContent = `เลขที่นั่งสอบ ${seatNum} • เวลาทำข้อสอบ ${evt.durationMinutes} นาที • จำนวน 30 ข้อ`;
+            document.getElementById('preview-variant-title').textContent = 'แบบทดสอบมาตรฐานตามโครงสร้างที่กำหนดในรอบสอบ';
+            document.getElementById('preview-variant-desc').textContent = `เลขที่นั่งสอบ ${seatNum} • เวลาทำข้อสอบ ${evt.durationMinutes} นาที • จำนวน ${qCount} ข้อ`;
         }
 
         function selectStaffRole(role) {
@@ -2125,9 +2184,11 @@
                 return;
             }
 
+            const qCount = Math.min(30, Math.max(15, parseInt(evt.questionCount, 10) || 30));
             const variant = getVariantByStudentNumber(seatNum);
             const eventSeed = evt.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-            const questions = buildExamQuestionsForSession(evt.grade, evt.scope, variant, eventSeed);
+            const questions = buildExamQuestionsForSession(evt.grade, evt.scope, variant, eventSeed, qCount);
+            const actualCount = questions.length;
             const totalSec = (parseInt(evt.durationMinutes, 10) || 60) * 60;
 
             state.role = 'student';
@@ -2140,9 +2201,9 @@
                 variant,
                 showExplanations: evt.showExplanations,
                 questions,
-                answers: new Array(30).fill(null),
-                flags: new Array(30).fill(false),
-                highlightedHtml: new Array(30).fill(null),
+                answers: new Array(actualCount).fill(null),
+                flags: new Array(actualCount).fill(false),
+                highlightedHtml: new Array(actualCount).fill(null),
                 currentIndex: 0,
                 totalSeconds: totalSec,
                 remainingSeconds: totalSec,
@@ -2153,14 +2214,14 @@
             const gradeLabel = evt.grade === 'P6' ? 'ป.6' : 'ม.3';
             document.getElementById('exam-variant-badge').textContent = `O-NET ${gradeLabel}`;
             document.getElementById('exam-student-info').textContent = `${studentObj.name} (${gradeLabel} เลขที่ ${studentObj.seatNumber})`;
-            document.getElementById('exam-event-subtitle').textContent = `${evt.name} • จำนวน 30 ข้อ (${evt.durationMinutes} นาที)`;
+            document.getElementById('exam-event-subtitle').textContent = `${evt.name} • จำนวน ${actualCount} ข้อ (${evt.durationMinutes} นาที)`;
 
             updateNavVisibility();
             switchView('exam');
             renderQuestionNavigator();
             renderCurrentQuestion();
             startExamTimer();
-            showToast('เริ่มทำข้อสอบเรียบร้อยแล้ว ขอให้โชคดีในการสอบครับ', 'success');
+            showToast(`เริ่มทำข้อสอบจำนวน ${actualCount} ข้อเรียบร้อยแล้ว ขอให้โชคดีในการสอบครับ`, 'success');
         }
 
         // ---------------------------------------------------------
@@ -2206,9 +2267,14 @@
         function renderQuestionNavigator() {
             const sess = state.examSession;
             if (!sess) return;
+            const totalQ = sess.questions.length;
             const grid = document.getElementById('question-grid');
             const answeredCount = sess.answers.filter(a => a !== null).length;
-            document.getElementById('answered-count-label').textContent = `ทำแล้ว ${answeredCount}/30`;
+            const navTitle = document.getElementById('question-nav-title');
+            if (navTitle) {
+                navTitle.innerHTML = `<i class="fa-solid fa-table-cells text-academic-600 mr-1.5"></i>แผงนำทางข้อสอบ (${totalQ} ข้อ)`;
+            }
+            document.getElementById('answered-count-label').textContent = `ทำแล้ว ${answeredCount}/${totalQ}`;
 
             grid.innerHTML = sess.questions.map((_, idx) => {
                 const isCurrent = idx === sess.currentIndex;
@@ -2235,9 +2301,10 @@
             const sess = state.examSession;
             if (!sess) return;
             const idx = sess.currentIndex;
+            const totalQ = sess.questions.length;
             const q = sess.questions[idx];
 
-            document.getElementById('current-q-number').textContent = `ข้อที่ ${idx + 1} / 30`;
+            document.getElementById('current-q-number').textContent = `ข้อที่ ${idx + 1} / ${totalQ}`;
             document.getElementById('current-q-indicator').textContent = q.indicator;
 
             const qTextEl = document.getElementById('current-q-text');
@@ -2291,7 +2358,7 @@
 
             document.getElementById('btn-prev-q').disabled = idx === 0;
             const nextBtn = document.getElementById('btn-next-q');
-            if (idx === 29) {
+            if (idx === totalQ - 1) {
                 nextBtn.innerHTML = '<span>ตรวจทานและส่งข้อสอบ</span><i class="fa-solid fa-paper-plane"></i>';
                 nextBtn.onclick = openSubmitModal;
             } else {
@@ -2325,7 +2392,7 @@
         function navigateQuestion(delta) {
             if (!state.examSession) return;
             const next = state.examSession.currentIndex + delta;
-            if (next >= 0 && next < 30) {
+            if (next >= 0 && next < state.examSession.questions.length) {
                 jumpToQuestion(next);
             }
         }
@@ -2635,11 +2702,12 @@
         function openSubmitModal() {
             const sess = state.examSession;
             if (!sess) return;
+            const totalQ = sess.questions.length;
             const answered = sess.answers.filter(a => a !== null).length;
-            const unanswered = 30 - answered;
+            const unanswered = totalQ - answered;
             document.getElementById('submit-modal-summary').textContent = unanswered > 0
-                ? `คุณทำข้อสอบไปแล้ว ${answered} จาก 30 ข้อ (ยังเหลืออีก ${unanswered} ข้อที่ยังไม่ได้ตอบ) ต้องการส่งกระดาษคำตอบเลยหรือไม่?`
-                : `คุณทำข้อสอบครบทั้ง 30 ข้อแล้ว ยืนยันการส่งกระดาษคำตอบเพื่อตรวจคะแนนทันที`;
+                ? `คุณทำข้อสอบไปแล้ว ${answered} จาก ${totalQ} ข้อ (ยังเหลืออีก ${unanswered} ข้อที่ยังไม่ได้ตอบ) ต้องการส่งกระดาษคำตอบเลยหรือไม่?`
+                : `คุณทำข้อสอบครบทั้ง ${totalQ} ข้อแล้ว ยืนยันการส่งกระดาษคำตอบเพื่อตรวจคะแนนทันที`;
             document.getElementById('modal-submit-confirm').classList.remove('hidden');
         }
 
@@ -2655,6 +2723,7 @@
             sess.submitted = true;
             document.getElementById('exam-calculator-panel').classList.add('hidden');
 
+            const totalQ = sess.questions.length;
             const timeUsed = Math.max(1, sess.totalSeconds - Math.max(0, sess.remainingSeconds));
             let totalScore = 0;
             const byIndicator = {};
@@ -2681,7 +2750,7 @@
                 studentName: sess.studentName,
                 variant: sess.variant,
                 score: totalScore,
-                total: 30,
+                total: totalQ,
                 timeUsedSeconds: timeUsed,
                 byIndicator,
                 submittedAt: todayISO
@@ -2692,11 +2761,11 @@
 
             const minsUsed = Math.floor(timeUsed / 60);
             const secsUsed = timeUsed % 60;
-            const pct = ((totalScore / 30) * 100).toFixed(1);
+            const pct = ((totalScore / totalQ) * 100).toFixed(1);
 
             document.getElementById('res-student-title').textContent = `ผลการทดสอบของ ${sess.studentName}`;
             document.getElementById('res-event-info').textContent = `เวลาที่ใช้ทำข้อสอบ: ${minsUsed} นาที ${secsUsed} วินาที`;
-            document.getElementById('res-score-fraction').textContent = `${totalScore} / 30`;
+            document.getElementById('res-score-fraction').textContent = `${totalScore} / ${totalQ}`;
             document.getElementById('res-score-percent').textContent = `${pct}%`;
 
             const lockedNotice = document.getElementById('res-explanations-locked-notice');
@@ -2804,14 +2873,19 @@
             const avgTotalScore = records.length
                 ? (records.reduce((s, r) => s + r.score, 0) / records.length)
                 : 0;
-            const avgTotalPct = ((avgTotalScore / 30) * 100).toFixed(1);
+            const avgFullScore = records.length
+                ? (records.reduce((s, r) => s + (r.total || 30), 0) / records.length)
+                : 30;
+            const avgTotalPct = records.length
+                ? (records.reduce((s, r) => s + ((r.score / (r.total || 30)) * 100), 0) / records.length).toFixed(1)
+                : '0.0';
 
             document.getElementById('ind-report-heading').textContent = `รายงานวิเคราะห์รายตัวชี้วัดและคำแนะนำการสอนเสริม — ${gradeLabel}`;
             document.getElementById('ind-report-subheading').textContent = `รอบสอบ: ${eventTitle} • โรงเรียนวัดพระธาตุ สพป.สุพรรณบุรี เขต 1`;
-            document.getElementById('ind-report-summary-pill').textContent = `ผู้เข้าสอบ ${records.length} คน • คะแนนเฉลี่ย ${avgTotalScore.toFixed(1)}/30 (${avgTotalPct}%)`;
+            document.getElementById('ind-report-summary-pill').textContent = `ผู้เข้าสอบ ${records.length} คน • คะแนนเฉลี่ย ${avgTotalScore.toFixed(1)}/${Math.round(avgFullScore)} (${avgTotalPct}%)`;
 
-            const cardsContainer = document.getElementById('indicator-analytics-cards');
-            cardsContainer.innerHTML = indicators.map(ind => {
+            const indCardsContainer = document.getElementById('indicator-analytics-cards');
+            indCardsContainer.innerHTML = indicators.map(ind => {
                 let sumPct = 0;
                 const weakStudents = [];
                 records.forEach(r => {
@@ -3622,16 +3696,45 @@
         function populateEventScopeIndicators() {
             const grade = document.getElementById('event-grade-select').value;
             const select = document.getElementById('event-scope-select');
-            select.innerHTML = `<option value="ALL">ครบทุกตัวชี้วัดตาม Test Blueprint O-NET (30 ข้อ)</option>` +
+            const hintEl = document.getElementById('event-distribution-hint');
+            const rawCount = parseInt(document.getElementById('event-question-count').value, 10);
+            const validCount = (!isNaN(rawCount) && rawCount >= 15 && rawCount <= 30) ? rawCount : 30;
+            const prevValue = select.value;
+
+            const allLabel = grade === 'P6'
+                ? `ครบทุกตัวชี้วัด (${validCount} ข้อ — เฉลี่ยเท่ากันทุกตัวชี้วัด ป.6)`
+                : `ครบทุกตัวชี้วัด (${validCount} ข้อ — แบ่งสัดส่วน ว 4.1 50% และ ว 4.2 50%)`;
+
+            select.innerHTML = `<option value="ALL">${allLabel}</option>` +
                 INDICATORS_BY_GRADE[grade].map(ind =>
-                    `<option value="${ind.code}">เฉพาะตัวชี้วัด ${ind.code} : ${ind.name} (30 ข้อ)</option>`
+                    `<option value="${ind.code}">เฉพาะตัวชี้วัด ${ind.code} : ${ind.name} (${validCount} ข้อ)</option>`
                 ).join('');
+
+            if (prevValue && Array.from(select.options).some(opt => opt.value === prevValue)) {
+                select.value = prevValue;
+            }
+
+            if (hintEl) {
+                if (isNaN(rawCount) || rawCount < 15 || rawCount > 30) {
+                    hintEl.className = 'text-[11px] text-red-600 mt-1 font-bold';
+                    hintEl.textContent = '⚠ กรุณาระบุจำนวนข้อสอบให้อยู่ในช่วง 15–30 ข้อเท่านั้น';
+                } else {
+                    hintEl.className = 'text-[11px] text-academic-700 mt-1 font-medium';
+                    const quotas = computeIndicatorQuotas(grade, validCount);
+                    const breakdownText = Object.entries(quotas).map(([code, q]) => `${code}: ${q} ข้อ`).join(' | ');
+                    hintEl.textContent = grade === 'P6'
+                        ? `สัดส่วนเมื่อเลือกทุกตัวชี้วัด (เฉลี่ยเท่ากัน): ${breakdownText}`
+                        : `สัดส่วนเมื่อเลือกทุกตัวชี้วัด (ว 4.1 50% / ว 4.2 50%): ${breakdownText}`;
+                }
+            }
         }
 
         function saveExamEvent() {
             if (state.role !== 'admin') return;
             const name = document.getElementById('event-name-input').value.trim();
             const grade = document.getElementById('event-grade-select').value;
+            const rawQuestionCount = document.getElementById('event-question-count').value.trim();
+            const questionCount = Number(rawQuestionCount);
             const durationMinutes = Math.min(300, Math.max(1, parseInt(document.getElementById('event-duration-minutes').value, 10) || 60));
             const startDate = document.getElementById('event-start-date').value || todayISO;
             const endDate = document.getElementById('event-end-date').value || tomorrowISO;
@@ -3643,11 +3746,18 @@
                 return;
             }
 
+            if (!rawQuestionCount || !Number.isInteger(questionCount) || questionCount < 15 || questionCount > 30) {
+                showToast('จำนวนข้อสอบไม่ถูกต้อง! กรุณาระบุตัวเลขจำนวนเต็มในช่วง 15–30 ข้อเท่านั้น', 'error');
+                document.getElementById('event-question-count').focus();
+                return;
+            }
+
             const newId = 'EVT-' + Date.now();
             const newEvt = {
                 id: newId,
                 name,
                 grade,
+                questionCount,
                 durationMinutes,
                 startDate,
                 endDate,
@@ -3664,7 +3774,7 @@
 
             renderActiveEventsList();
             refreshLoginPortal();
-            showToast(`บันทึกและเปิดใช้งานรอบสอบ "${name}" เรียบร้อยแล้ว`, 'success');
+            showToast(`บันทึกและเปิดใช้งานรอบสอบ "${name}" (${questionCount} ข้อ) เรียบร้อยแล้ว`, 'success');
         }
 
         function renderActiveEventsList() {
@@ -3679,6 +3789,7 @@
 
             container.innerHTML = ongoing.map(evt => {
                 const isPrimary = evt.id === state.activeEventId;
+                const qCount = parseInt(evt.questionCount, 10) || 30;
                 return `
                     <div class="p-3.5 rounded-xl border ${isPrimary ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-slate-50'} flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div class="space-y-1">
@@ -3688,7 +3799,7 @@
                                 ${isPrimary ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">รอบสอบหลักปัจจุบัน</span>' : ''}
                             </div>
                             <div class="text-[11px] text-slate-600">
-                                วันที่สอบ: ${evt.startDate} ถึง ${evt.endDate} • เวลา ${evt.durationMinutes} นาที • ขอบเขต: ${evt.scope === 'ALL' ? 'ครบทุกตัวชี้วัด' : evt.scope} • ${evt.showExplanations ? 'แสดงคำอธิบายเฉลย' : 'ซ่อนคำอธิบายเฉลย'}
+                                วันที่สอบ: ${evt.startDate} ถึง ${evt.endDate} • จำนวน ${qCount} ข้อ • เวลา ${evt.durationMinutes} นาที • ขอบเขต: ${evt.scope === 'ALL' ? 'ครบทุกตัวชี้วัด' : evt.scope} • ${evt.showExplanations ? 'แสดงคำอธิบายเฉลย' : 'ซ่อนคำอธิบายเฉลย'}
                             </div>
                         </div>
                         <div class="flex items-center gap-2 shrink-0">
